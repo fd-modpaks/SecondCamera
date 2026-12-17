@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "local.second-camera",
   "name": "Second Camera - Female Front",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "author": "Local",
   "defaultLocale": "en",
   "minimumModLoaderVersion": "1.2.0",

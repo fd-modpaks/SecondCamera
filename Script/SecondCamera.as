@@ -34,7 +34,7 @@ class USecondCameraOverlayState : UScriptGameInstanceSubsystem
     FVector2D WindowPosition = FVector2D(105.0, 42.0);
     double WindowScale = 1.0;
     float32 CameraZoom = 1.25f;
-    float32 PreviewBrightness = 1.15f;
+    float32 PreviewBrightness = 1.00f;
     bool ManualOrbit = false;
     FRotator OrbitAngles;
     bool ShowMaleNPCs = false;
@@ -149,9 +149,9 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
         // Keep the light attached to CaptureRoot. It is enabled only during the two captures.
         State.CaptureActor.CaptureFillLight.SetMobility(EComponentMobility::Movable);
         State.CaptureActor.CaptureFillLight.SetVisibility(false);
-        State.CaptureActor.CaptureFillLight.SetIntensity(12000.0f);
-        State.CaptureActor.CaptureFillLight.SetAttenuationRadius(2000.0f);
-        State.CaptureActor.CaptureFillLight.SetUseInverseSquaredFalloff(false);
+        State.CaptureActor.CaptureFillLight.SetIntensity(2500.0f);
+        State.CaptureActor.CaptureFillLight.SetAttenuationRadius(900.0f);
+        State.CaptureActor.CaptureFillLight.SetUseInverseSquaredFalloff(true);
         State.CaptureActor.CaptureFillLight.SetLightFalloffExponent(2.0f);
         State.CaptureActor.CaptureFillLight.SetCastShadows(false);
 
@@ -176,7 +176,7 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
 
         State.Panel.AddToViewport(100);
         State.Panel.UpdateLayout(State);
-        DHUtil::Print(f"Second Camera overlay created targetSize={RenderWidth}x{RenderHeight} background=transparent colorViewState=persistent captureLight=12000 radius=2000 temporaryVisibility=true");
+        DHUtil::Print(f"Second Camera overlay created targetSize={RenderWidth}x{RenderHeight} background=transparent colorViewState=persistent captureLight=2500 radius=900 inverseSquared=true temporaryVisibility=true");
     }
 
     UTextureRenderTarget2D CreateTarget(int Height, float32 ClearAlpha)

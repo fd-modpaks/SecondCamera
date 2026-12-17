@@ -107,7 +107,7 @@ class USecondCameraOverlayWidget : UUserWidget
             return false;
 
         Slider.SetMinValue(0.80f);
-        Slider.SetMaxValue(1.50f);
+        Slider.SetMaxValue(1.30f);
         Slider.SetValue(Brightness);
         UpdateSliderLabel(BrightnessLabel, "SecondCamera.Brightness", Brightness);
         Slider.OnValueChanged.AddUFunction(this, n"ChangeBrightness");
