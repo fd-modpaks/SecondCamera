@@ -1,0 +1,37 @@
+{
+  "manifestVersion": 1,
+  "id": "local.second-camera",
+  "name": "Second Camera - Female Front",
+  "version": "1.4.3",
+  "author": "Local",
+  "defaultLocale": "en",
+  "minimumModLoaderVersion": "1.2.0",
+  "config": [
+    {
+      "id": "ToggleCamera",
+      "type": "hotkey",
+      "default": "F8"
+    },
+    {
+      "id": "EditOverlay",
+      "type": "hotkey",
+      "default": "F9"
+    },
+    {
+      "id": "RenderResolution",
+      "type": "select",
+      "default": "640x1280",
+      "options": [
+        "320x640",
+        "640x1280",
+        "960x1920",
+        "1280x2560"
+      ]
+    },
+    {
+      "id": "ShowMaleNPCs",
+      "type": "boolean",
+      "default": false
+    }
+  ]
+}
