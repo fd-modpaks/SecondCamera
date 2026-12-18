@@ -22,5 +22,6 @@
   "SecondCamera.Zoom": "镜头缩放",
   "SecondCamera.OrbitHint": "中键拖动 / Alt+方向键",
   "SecondCamera.ResetOrbit": "恢复正面",
-  "SecondCamera.Brightness": "亮度"
+  "SecondCamera.Brightness": "亮度",
+  "SecondCamera.FillLight": "补光强度"
 }

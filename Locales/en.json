@@ -22,5 +22,6 @@
   "SecondCamera.Zoom": "Camera zoom",
   "SecondCamera.OrbitHint": "Middle drag / Alt+arrows",
   "SecondCamera.ResetOrbit": "Reset angle",
-  "SecondCamera.Brightness": "Brightness"
+  "SecondCamera.Brightness": "Brightness",
+  "SecondCamera.FillLight": "Fill light"
 }

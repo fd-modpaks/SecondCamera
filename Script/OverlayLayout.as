@@ -3,18 +3,20 @@ class USecondCameraOverlayWidget : UUserWidget
     UPROPERTY() UCanvasPanel Canvas;
     UPROPERTY() UCanvasPanel Toolbar;
     UPROPERTY() UImage Preview;
+    UPROPERTY() UButton PreviewDrag;
     UPROPERTY() UCanvasPanelSlot ImageSlot;
+    UPROPERTY() UCanvasPanelSlot PreviewDragSlot;
     UPROPERTY() UCanvasPanelSlot ToolbarSlot;
     UPROPERTY() UTextBlock MaleLabel;
     UPROPERTY() UTextBlock ZoomLabel;
     UPROPERTY() UTextBlock BrightnessLabel;
+    UPROPERTY() UTextBlock FillLightLabel;
     UPROPERTY() APlayerController EditingController;
 
     bool Editing = false;
     bool CursorWasVisible = false;
     bool Dragging = false;
     FVector2D DragOffset;
-    bool LeftWasDown = false;
     bool MiddleWasDown = false;
     bool OrbitDragging = false;
     FVector2D LastOrbitMouse;
@@ -23,22 +25,27 @@ class USecondCameraOverlayWidget : UUserWidget
     {
         Canvas = Cast<UCanvasPanel>(ConstructWidget(UCanvasPanel));
         Preview = Cast<UImage>(ConstructWidget(UImage));
+        PreviewDrag = Cast<UButton>(ConstructWidget(UButton));
         Toolbar = Cast<UCanvasPanel>(ConstructWidget(UCanvasPanel));
-        if (!IsValid(Canvas) || !IsValid(Preview) || !IsValid(Toolbar))
+        if (!IsValid(Canvas) || !IsValid(Preview) || !IsValid(PreviewDrag) || !IsValid(Toolbar))
             return false;
 
         SetRootWidget(Canvas);
         SetVisibility(ESlateVisibility::SelfHitTestInvisible);
         Canvas.SetVisibility(ESlateVisibility::SelfHitTestInvisible);
         Preview.SetVisibility(ESlateVisibility::Hidden);
-        Preview.SetBrushResourceObject(State.RenderTarget);
+        SetPreviewTarget(State.RenderTarget);
+        PreviewDrag.SetRenderOpacity(0.0f);
+        PreviewDrag.SetVisibility(ESlateVisibility::Collapsed);
         ImageSlot = Canvas.AddChildToCanvas(Preview);
+        PreviewDragSlot = Canvas.AddChildToCanvas(PreviewDrag);
         ToolbarSlot = Canvas.AddChildToCanvas(Toolbar);
-        if (!IsValid(ImageSlot) || !IsValid(ToolbarSlot))
+        if (!IsValid(ImageSlot) || !IsValid(PreviewDragSlot) || !IsValid(ToolbarSlot))
             return false;
 
+        PreviewDragSlot.SetZOrder(1);
         ToolbarSlot.SetSize(FVector2D(198.0, 112.0));
-        ToolbarSlot.SetZOrder(1);
+        ToolbarSlot.SetZOrder(2);
         Toolbar.SetVisibility(ESlateVisibility::Collapsed);
 
         UTextBlock Label;
@@ -52,12 +59,15 @@ class USecondCameraOverlayWidget : UUserWidget
 
         Drag.OnPressed.AddUFunction(this, n"BeginDrag");
         Drag.OnReleased.AddUFunction(this, n"EndDrag");
+        PreviewDrag.OnPressed.AddUFunction(this, n"BeginDrag");
+        PreviewDrag.OnReleased.AddUFunction(this, n"EndDrag");
         Smaller.OnClicked.AddUFunction(this, n"ShrinkWindow");
         Larger.OnClicked.AddUFunction(this, n"GrowWindow");
         Male.OnClicked.AddUFunction(this, n"ToggleMale");
         Done.OnClicked.AddUFunction(this, n"EndEditing");
         UpdateMaleLabel(State.ShowMaleNPCs);
-        return BuildZoomSlider(State.CameraZoom) && BuildOrbitControls() && BuildBrightnessSlider(State.PreviewBrightness);
+        return BuildZoomSlider(State.CameraZoom) && BuildOrbitControls()
+            && BuildFillLightSlider(State.FillLightStrength);
     }
 
     bool BuildOrbitControls()
@@ -100,6 +110,7 @@ class USecondCameraOverlayWidget : UUserWidget
         return true;
     }
 
+/*
     bool BuildBrightnessSlider(float32 Brightness)
     {
         USlider Slider = AddSliderRow(84.0, BrightnessLabel);
@@ -111,6 +122,21 @@ class USecondCameraOverlayWidget : UUserWidget
         Slider.SetValue(Brightness);
         UpdateSliderLabel(BrightnessLabel, "SecondCamera.Brightness", Brightness);
         Slider.OnValueChanged.AddUFunction(this, n"ChangeBrightness");
+        return true;
+    }
+*/
+
+    bool BuildFillLightSlider(float32 Strength)
+    {
+        USlider Slider = AddSliderRow(84.0, FillLightLabel);
+        if (!IsValid(Slider))
+            return false;
+
+        Slider.SetMinValue(0.0f);
+        Slider.SetMaxValue(2.00f);
+        Slider.SetValue(Strength);
+        UpdateSliderLabel(FillLightLabel, "SecondCamera.FillLight", Strength);
+        Slider.OnValueChanged.AddUFunction(this, n"ChangeFillLight");
         return true;
     }
 
@@ -155,6 +181,19 @@ class USecondCameraOverlayWidget : UUserWidget
         UpdateSliderLabel(BrightnessLabel, "SecondCamera.Brightness", Value);
     }
 
+    UFUNCTION()
+    void ChangeFillLight(float32 Value)
+    {
+        USecondCameraOverlayState State = USecondCameraOverlayState::Get();
+        if (!IsValid(State))
+            return;
+
+        State.FillLightStrength = Value;
+        if (IsValid(State.CaptureActor) && IsValid(State.CaptureActor.CaptureFillLight))
+            State.CaptureActor.CaptureFillLight.SetIntensity(State.GetFillLightIntensity());
+        UpdateSliderLabel(FillLightLabel, "SecondCamera.FillLight", Value);
+    }
+
     void UpdateSliderLabel(UTextBlock Label, const FString&in CaptionKey, float32 Value)
     {
         FString Caption = DHLocale::GetText(CaptionKey);
@@ -193,11 +232,25 @@ class USecondCameraOverlayWidget : UUserWidget
         return Label;
     }
 
+    void SetPreviewTarget(UTextureRenderTarget2D Target)
+    {
+        Preview.SetBrushResourceObject(Target);
+    }
+
     void SetPreviewVisible(bool Visible)
     {
         ESlateVisibility PreviewVisibility = Visible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden;
         if (Preview.GetVisibility() != PreviewVisibility)
+        {
             Preview.SetVisibility(PreviewVisibility);
+            UpdatePreviewDragVisibility();
+        }
+    }
+
+    void UpdatePreviewDragVisibility()
+    {
+        bool CanDrag = Editing && Preview.GetVisibility() == ESlateVisibility::HitTestInvisible;
+        PreviewDrag.SetVisibility(CanDrag ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
 
     void ToggleEditing(APlayerController PC)
@@ -212,13 +265,13 @@ class USecondCameraOverlayWidget : UUserWidget
 
         Editing = true;
         EditingController = PC;
-        LeftWasDown = DHInput::IsDown(DHInput::GetKey("LeftMouseButton"));
         MiddleWasDown = DHInput::IsDown(DHInput::GetKey("MiddleMouseButton"));
         CursorWasVisible = PC.GetbShowMouseCursor();
         PC.SetIgnoreLookInput(true);
         PC.SetbShowMouseCursor(true);
         Widget::SetInputMode_GameAndUIEx(PC, nullptr, EMouseLockMode::DoNotLock, false, false);
         Toolbar.SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+        UpdatePreviewDragVisibility();
     }
 
     UFUNCTION()
@@ -230,8 +283,8 @@ class USecondCameraOverlayWidget : UUserWidget
         Editing = false;
         Dragging = false;
         OrbitDragging = false;
-        LeftWasDown = false;
         Toolbar.SetVisibility(ESlateVisibility::Collapsed);
+        UpdatePreviewDragVisibility();
         if (IsValid(EditingController))
         {
             EditingController.SetIgnoreLookInput(false);
@@ -244,7 +297,7 @@ class USecondCameraOverlayWidget : UUserWidget
     UFUNCTION()
     void BeginDrag()
     {
-        if (!Editing)
+        if (!Editing || OrbitDragging)
             return;
 
         DragOffset = WidgetLayout::GetMousePositionOnViewport() - ImageSlot.GetPosition();
@@ -313,40 +366,6 @@ class USecondCameraOverlayWidget : UUserWidget
 
     void UpdateLayout(USecondCameraOverlayState State)
     {
-        if (Editing)
-        {
-            bool LeftDown = DHInput::IsDown(DHInput::GetKey("LeftMouseButton"));
-            bool MiddleDown = DHInput::IsDown(DHInput::GetKey("MiddleMouseButton"));
-            FVector2D Mouse = WidgetLayout::GetMousePositionOnViewport();
-            FVector2D Relative = Mouse - ImageSlot.GetPosition();
-            FVector2D CurrentSize = ImageSlot.GetSize();
-            bool OverPreview = Relative.X >= 0.0 && Relative.X < CurrentSize.X
-                && Relative.Y >= 0.0 && Relative.Y < CurrentSize.Y;
-
-            if (LeftDown && !MiddleDown)
-            {
-                if (!Dragging && !LeftWasDown && OverPreview)
-                {
-                    DragOffset = Relative;
-                    Dragging = true;
-                }
-                if (Dragging)
-                    State.WindowPosition = Mouse - DragOffset;
-            }
-            else if (!LeftDown)
-            {
-                Dragging = false;
-            }
-            LeftWasDown = LeftDown;
-        }
-        else
-        {
-            LeftWasDown = false;
-        }
-
-        if (Dragging)
-            State.WindowPosition = WidgetLayout::GetMousePositionOnViewport() - DragOffset;
-
         FVector2D Pixels = WidgetLayout::GetViewportSize();
         if (Pixels.X <= 0.0 || Pixels.Y <= 0.0)
             return;
@@ -361,14 +380,25 @@ class USecondCameraOverlayWidget : UUserWidget
         FVector2D Size = FVector2D(200.0 * Scale, 400.0 * Scale);
         double Width = Editing ? AS_Math::FMax(Size.X, ToolbarSize.X) : Size.X;
         double Height = Size.Y + ToolbarSpace;
+        FVector2D DesiredPosition = Dragging
+            ? WidgetLayout::GetMousePositionOnViewport() - DragOffset
+            : State.WindowPosition;
         FVector2D Position = FVector2D(
-            AS_Math::FClamp(State.WindowPosition.X, 0.0, AS_Math::FMax(0.0, View.X - Width)),
-            AS_Math::FClamp(State.WindowPosition.Y, 0.0, AS_Math::FMax(0.0, View.Y - Height)));
+            AS_Math::FClamp(DesiredPosition.X, 0.0, AS_Math::FMax(0.0, View.X - Width)),
+            AS_Math::FClamp(DesiredPosition.Y, -Size.Y * 0.5, AS_Math::FMax(0.0, View.Y - Height)));
+        if (Dragging)
+            State.WindowPosition = Position;
 
         if (ImageSlot.GetSize() != Size)
+        {
             ImageSlot.SetSize(Size);
+            PreviewDragSlot.SetSize(Size);
+        }
         if (ImageSlot.GetPosition() != Position)
+        {
             ImageSlot.SetPosition(Position);
+            PreviewDragSlot.SetPosition(Position);
+        }
 
         if (Editing)
         {

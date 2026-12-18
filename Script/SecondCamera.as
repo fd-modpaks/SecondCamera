@@ -35,6 +35,7 @@ class USecondCameraOverlayState : UScriptGameInstanceSubsystem
     double WindowScale = 1.0;
     float32 CameraZoom = 1.25f;
     float32 PreviewBrightness = 1.00f;
+    float32 FillLightStrength = 1.0f;
     bool ManualOrbit = false;
     FRotator OrbitAngles;
     bool ShowMaleNPCs = false;
@@ -56,6 +57,11 @@ class USecondCameraOverlayState : UScriptGameInstanceSubsystem
     UTextureRenderTarget2D ColorTarget;
     UTextureRenderTarget2D OpacityTarget;
     USecondCameraOverlayWidget Panel;
+
+    float32 GetFillLightIntensity()
+    {
+        return FillLightStrength * 4500.0f;
+    }
 }
 
 class USecondCameraOverlayInput : UScriptWorldSubsystem
@@ -124,46 +130,12 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
         if (!IsValid(PC))
             return;
 
-        const int RenderHeight = RenderWidth * 2;
-        State.RenderTarget = CreateTarget(RenderHeight, 0.0f);
-        State.ColorTarget = CreateTarget(RenderHeight, 0.0f);
-        State.OpacityTarget = CreateTarget(RenderHeight, 1.0f);
-        if (!IsValid(State.RenderTarget) || !IsValid(State.ColorTarget) || !IsValid(State.OpacityTarget))
+        if (!CreateCapture(State))
         {
-            RemoveOverlay(State);
+            DHUtil::Print("Second Camera: capture creation failed");
             State.SetupFailed = true;
             return;
         }
-
-        State.CaptureActor = Cast<ASecondCameraOverlayCapture>(SpawnActor(ASecondCameraOverlayCapture, FVector(), FRotator()));
-        if (!IsValid(State.CaptureActor) || !IsValid(State.CaptureActor.CharacterCapture)
-            || !IsValid(State.CaptureActor.OpacityCapture) || !IsValid(State.CaptureActor.CaptureFillLight))
-        {
-            RemoveOverlay(State);
-            State.SetupFailed = true;
-            return;
-        }
-        State.CaptureActor.CharacterCapture.TextureTarget = State.ColorTarget;
-        State.CaptureActor.OpacityCapture.TextureTarget = State.OpacityTarget;
-
-        // Keep the light attached to CaptureRoot. It is enabled only during the two captures.
-        State.CaptureActor.CaptureFillLight.SetMobility(EComponentMobility::Movable);
-        State.CaptureActor.CaptureFillLight.SetVisibility(false);
-        State.CaptureActor.CaptureFillLight.SetIntensity(2500.0f);
-        State.CaptureActor.CaptureFillLight.SetAttenuationRadius(900.0f);
-        State.CaptureActor.CaptureFillLight.SetUseInverseSquaredFalloff(true);
-        State.CaptureActor.CaptureFillLight.SetLightFalloffExponent(2.0f);
-        State.CaptureActor.CaptureFillLight.SetCastShadows(false);
-
-        TArray<FEngineShowFlagsSetting> Flags;
-        DisableCaptureFlag(Flags, "Atmosphere");
-        DisableCaptureFlag(Flags, "Cloud");
-        DisableCaptureFlag(Flags, "Fog");
-        DisableCaptureFlag(Flags, "VolumetricFog");
-        DisableCaptureFlag(Flags, "DynamicShadows");
-        DisableCaptureFlag(Flags, "AmbientOcclusion");
-        DisableCaptureFlag(Flags, "ScreenSpaceReflections");
-        State.CaptureActor.OpacityCapture.SetShowFlagSettings(Flags);
 
         State.Panel = Cast<USecondCameraOverlayWidget>(WidgetBlueprint::CreateWidget(USecondCameraOverlayWidget, PC));
         if (!IsValid(State.Panel) || !State.Panel.Build(State))
@@ -176,7 +148,58 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
 
         State.Panel.AddToViewport(100);
         State.Panel.UpdateLayout(State);
-        DHUtil::Print(f"Second Camera overlay created targetSize={RenderWidth}x{RenderHeight} background=transparent colorViewState=persistent captureLight=2500 radius=900 inverseSquared=true temporaryVisibility=true");
+        const int RenderHeight = RenderWidth * 2;
+        const float32 LightIntensity = State.GetFillLightIntensity();
+        DHUtil::Print(f"Second Camera 1.4.5 overlay created targetSize={RenderWidth}x{RenderHeight} background=transparent captureLight={LightIntensity}");
+    }
+
+    bool CreateCapture(USecondCameraOverlayState State)
+    {
+        const int RenderHeight = RenderWidth * 2;
+        UTextureRenderTarget2D RenderTarget = CreateTarget(RenderHeight, 0.0f);
+        UTextureRenderTarget2D ColorTarget = CreateTarget(RenderHeight, 0.0f);
+        UTextureRenderTarget2D OpacityTarget = CreateTarget(RenderHeight, 1.0f);
+        if (!IsValid(RenderTarget) || !IsValid(ColorTarget) || !IsValid(OpacityTarget))
+            return false;
+
+        ASecondCameraOverlayCapture Capture = Cast<ASecondCameraOverlayCapture>(SpawnActor(ASecondCameraOverlayCapture, FVector(), FRotator()));
+        if (!IsValid(Capture))
+            return false;
+        if (!IsValid(Capture.CharacterCapture) || !IsValid(Capture.OpacityCapture) || !IsValid(Capture.CaptureFillLight))
+        {
+            Capture.DestroyActor();
+            return false;
+        }
+        Capture.CharacterCapture.TextureTarget = ColorTarget;
+        Capture.OpacityCapture.TextureTarget = OpacityTarget;
+
+        // Keep the light attached to CaptureRoot. It is enabled only during the two captures.
+        UPointLightComponent Light = Capture.CaptureFillLight;
+        Light.SetMobility(EComponentMobility::Movable);
+        Light.SetVisibility(false);
+        Light.SetIntensity(State.GetFillLightIntensity());
+        Light.SetAttenuationRadius(900.0f);
+        Light.SetUseInverseSquaredFalloff(true);
+        Light.SetLightFalloffExponent(2.0f);
+        Light.SetCastShadows(false);
+
+        TArray<FEngineShowFlagsSetting> Flags;
+        DisableCaptureFlag(Flags, "Atmosphere");
+        DisableCaptureFlag(Flags, "Cloud");
+        DisableCaptureFlag(Flags, "Fog");
+        DisableCaptureFlag(Flags, "VolumetricFog");
+        DisableCaptureFlag(Flags, "DynamicShadows");
+        DisableCaptureFlag(Flags, "AmbientOcclusion");
+        DisableCaptureFlag(Flags, "ScreenSpaceReflections");
+        Capture.OpacityCapture.SetShowFlagSettings(Flags);
+
+        if (IsValid(State.CaptureActor))
+            State.CaptureActor.DestroyActor();
+        State.CaptureActor = Capture;
+        State.RenderTarget = RenderTarget;
+        State.ColorTarget = ColorTarget;
+        State.OpacityTarget = OpacityTarget;
+        return true;
     }
 
     UTextureRenderTarget2D CreateTarget(int Height, float32 ClearAlpha)
@@ -185,10 +208,10 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
                                                FLinearColor(0.0f, 0.0f, 0.0f, ClearAlpha));
     }
 
-    void DisableCaptureFlag(TArray<FEngineShowFlagsSetting>&inout Flags, const FString&in Name)
+    void DisableCaptureFlag(TArray<FEngineShowFlagsSetting>&inout Flags, const FString&in FlagName)
     {
         FEngineShowFlagsSetting Flag;
-        Flag.ShowFlagName = Name;
+        Flag.ShowFlagName = FlagName;
         Flag.Enabled = false;
         Flags.Add(Flag);
     }
@@ -204,15 +227,17 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
             USkeletalMeshComponent Body;
             AActor Target = FindTarget(Gameplay::GetPlayerController(0), Source, Body);
             bool TargetChanged = State.Target != Target || State.FollowMesh != Body || State.TargetSource != Source;
-            bool RebuildForNewWorld = TargetChanged && IsValid(Target) && IsValid(State.CaptureActor);
-            if (RebuildForNewWorld)
-            {
-                RemoveOverlay(State);
-                State.SetupFailed = false;
-                CreateOverlay(State);
-            }
             if (TargetChanged)
+            {
+                if (IsValid(Target))
+                {
+                    if (CreateCapture(State))
+                        State.Panel.SetPreviewTarget(State.RenderTarget);
+                    else
+                        DHUtil::Print("Second Camera: capture refresh failed; continuing with the existing capture");
+                }
                 SetTarget(State, Target, Body, Source);
+            }
         }
         if (!IsValid(State.Target) || !IsValid(State.FollowMesh))
         {
@@ -224,11 +249,14 @@ class USecondCameraOverlayInput : UScriptWorldSubsystem
             UpdateCaptureList(State, State.Target);
         FollowTarget(State, OrbitDelta);
         // Toggle visibility around the capture so the fill light does not remain in the main view.
-        State.CaptureActor.CaptureFillLight.SetVisibility(true);
+        bool UseFillLight = State.FillLightStrength > 0.0f;
+        if (UseFillLight)
+            State.CaptureActor.CaptureFillLight.SetVisibility(true);
         State.CaptureActor.CharacterCapture.CaptureScene();
         State.CaptureActor.OpacityCapture.CaptureScene();
         bool Composited = CompositeCapture(State);
-        State.CaptureActor.CaptureFillLight.SetVisibility(false);
+        if (UseFillLight)
+            State.CaptureActor.CaptureFillLight.SetVisibility(false);
         State.Panel.SetPreviewVisible(Composited);
     }
 
